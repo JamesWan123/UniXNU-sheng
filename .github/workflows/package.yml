@@ -57,7 +57,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -161,11 +161,33 @@ jobs:
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
 
       - name: tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          mkdir -p "$HOME/.local/bin"
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+          # Prebuilt binaries (avoid compiling LLVM/Python/CMake from source on Intel macOS)
+          curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz | tar -xz -C "$HOME/.local/bin" ipsw
+          mkdir -p /tmp/glslang
+          curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz | tar -xz -C /tmp/glslang
+          cp -f /tmp/glslang/bin/* "$HOME/.local/bin/"
+
+          # Fast Homebrew formulas using preinstalled llvm@20, cmake, ninja, pkgconf, zstd, openssl@3, rustup
+          brew install bison mtools unifdef lld@20
+
           BISON_PREFIX=$(brew --prefix bison)
+          export PATH="$BISON_PREFIX/bin:$PATH"
+
+          # Build dtc/fdtget/fdtput via Makefile (avoids meson -> python@3.15 source build)
+          git clone --depth 1 --branch v1.7.2 https://github.com/dgibson/dtc.git /tmp/dtc
+          make -C /tmp/dtc -j4 NO_PYTHON=1 NO_YAML=1 PREFIX="$HOME/.local" install-bin
+
+          LLVM_PREFIX=$(brew --prefix llvm@20)
+          LLD_PREFIX=$(brew --prefix lld@20)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
             echo "$HOME/.cargo/bin"
