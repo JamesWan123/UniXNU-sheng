@@ -1,78 +1,82 @@
 # UniXNU sheng
 
-Device support for Xiaomi Pad 6S Pro 12.4, codename `sheng`, with Qualcomm
-SM8550. The device profile selects
-[UniXNU-sm8550-common](https://github.com/UniXNU/UniXNU-sm8550-common). One
-branch builds every OS profile; `--os 17|26|27` picks the target (the 27
-profile is the one under active maintenance).
+[中文](README.zh-CN.md)
 
-## Structure
+Part of [UniXNU](https://github.com/UniXNU/UniXNU). Xiaomi Pad 6S Pro 12.4 (`sheng`, SM8550), based on [UniXNU-sm8550-common](https://github.com/UniXNU/UniXNU-sm8550-common).
 
-| Path | Contents |
-| --- | --- |
-| `porting.toml` | Subsystem inputs, findings, evidence and completion criteria |
-| `board.toml` | Device configuration and component selection |
-| `feeds.toml` | Pinned SoC source |
-| `configs/sheng_defconfig` | Device kernel settings |
-| `dts/sheng.dts` | Memory, CPU selection, and peripheral configuration |
-| `patches/xnu/series` | Board patches |
-| `proprietary-files.txt` | Firmware input paths |
-| `package/` | Device policy, display, input, and diagnostics |
-| `scripts/` | Device build and inspection tools |
+Target: **macOS 27.3 (`26C5035r`)** (16K CPU / 4K GPU hybrid, `NativeMetal`).
+iPadOS (`27` / `26` / `17`) is unmaintained and untested recently.
 
-`Adreno740` and `AdrenoMetal` provide the GPU implementation. Shared GMU,
-command database, and GPU SMMU operations are in the SoC repository's
-`Sm8550Platform` kit. sheng supplies GPU votes, signed ZAP firmware,
-reserved memory, and display integration. GPU initialization uses the
-staged platform build. The hardware DTS contains GPU resources; the ADT
-exports nodes with `unixnu,adt-name`.
+## Status (macOS 27.3)
 
-`ShengUfs` includes the device's storage and persistence policy.
-`ShengHidInput` and `ShengNovatekTouch` provide the input integration.
-`QcomGeniSpi` provides the shared SPI controller interface.
-`Ath12kWifi` supplies the Wi-Fi stack through board PCIe, MSI, DMA,
-and network interfaces. The payload volume is 208 MiB. The device selects
-sRGB display properties and a 120 Hz display timing request.
+| Feature | Status | Details |
+| --- | --- | --- |
+| CPU | ✅ Working | SM8550 8-core, 16K/4K hybrid, Edge, DVFS, DDR BCM, thermal |
+| GPU | ✅ Working | Adreno 740 (`NativeMetal`), DCVS, LLCC |
+| Internal Display | ✅ Working | 120 Hz dual-DSI, DPU 9.0 UBWC 4.0 scanout, HW VSync, backlight |
+| External Display | ✅ Working | USB-C DP Alt-Mode, DPU 9.0 UBWC 4.0, HW VSync, hotplug |
+| Video Decode | ✅ Working | `QcomIris` + VideoToolbox HW decode (H.264 / HEVC / VP9 / AV1) |
+| Storage | ✅ Working | Native UFS root, persistent APFS Data |
+| Touch | ✅ Working | Novatek SPI touch, palm rejection, wake recovery |
+| Keyboard & Input | ✅ Working | Pogo cover, trackpad, backlight, lid Hall, USB/BT keyboards & mice |
+| USB-C & OTG | ✅ Working | DWC3 Device + xHCI Host/OTG (drives, docks, hubs), UCSI, PS5169 |
+| Wi-Fi & Net | ✅ Working | WCN7850 2.4/5 GHz, AWDL, USB Ethernet |
+| AirDrop | ✅ Working | Everyone only |
+| Bluetooth | ✅ Working | WCN7850 HCI, audio & HID |
+| Audio & Mic | ✅ Working | 8-speaker Dolby/CS35L43 HAL, 4-mic SoundWire |
+| Battery & Charge | ✅ Working | Dual-gauge, PD/MiPPS, official thermal & bypass, pogo coordination |
+| Sleep & Wake | ✅ Working | Display standby, lid/power-button sleep & wake, core PSCI wait |
+| Ambient Light | ✅ Working | QMI/SNS ALS auto-brightness |
+| Fingerprint | ✅ Working | FPC1020 TA, `Xiaomi Fingerprint.app`, `sudo` PAM (owner TAs) |
+| Buttons & LED | ✅ Working | Power/volume keys, status LED |
+| Camera | ✅ Working | Virtual UVC 1.1 (`QcomCamera` via `cam=1`) |
+| Apple Services | ✅ Working | Apple ID / iCloud, Mac App Store, AirPlay, Apple Music |
 
-## Development record
+## Setup, CI Build, and Flashing
 
-Maintain [porting.toml](porting.toml) with every subsystem change. It records
-hardware, configuration, procedures, findings, evidence and completion criteria.
-The [device page](https://unixnu.com/devices/sheng) renders this record.
-Maintainers and agents follow the [same guide](https://unixnu.com/porting/records).
-The required `Porting record` CI check validates structure, component coverage
-and updates to findings or evidence for changed code.
+### 1. Fork and Pin Release
 
-This repository owns the ShengUfs, ShengHidInput, ShengNovatekTouch and
-ShengPreflight submodules. Shared components come from the selected profiles
-and UniXNU catalog. Read the [UFS guide](https://unixnu.com/porting/ufs) before
-changing storage resources or policy.
+Fork [UniXNU/UniXNU-sheng](https://github.com/UniXNU/UniXNU-sheng). Always run CI from the commit/tag pinned by the latest Release (e.g. `v1.0.0`).
 
-## Build
+### 2. Account, Seed, and Data Size
 
-One command from this repository builds everything: dependencies, preflight,
-patches, kernel, package, firmware, payload, boot image and the manifest.
+- **Username / Password**: Default admin is `unixnu` (auto-login, OOBE skipped). Set GitHub Secret `UNIXNU_LAB_PASSWORD` (defaults to `password`; change after login). Local builds accept `--user NAME:PASSWORD` in `make-macos-data-seed.py`.
+- **Seed (optional)**: Input `unique_chip_id` or Secret `UNIXNU_UNIQUE_CHIP_ID` (8 hex digits, default `00000001`). `aks-data-identity=2` generates a unique AKS ID per device; a custom seed also sets unique Wi-Fi/BT MACs.
+- **Data Size (`data_size_gib`)**: Default `210` GiB (`215` GiB on iPadOS 27). Set `data_size_gib` for dual-boot or partitions under 210 GiB (used when `init_data=true`).
+
+### 3. Optional Proprietary Files
+
+- **Fingerprint (optional)**: Extract signed `fpcsheng.mbn` + `keymint.mbn` (matching `firmware/fingerprint/manifest.json`) from your `sheng` dump. Place in `.cache/firmware/qcom/sm8550/sheng/` (local build) or `/private/var/ngpu/firmware/qcom/sm8550/sheng/` (on device), reboot, and enroll in `Xiaomi Fingerprint.app`.
+- **Apple Music FairPlay (optional)**: Works via `MusicBridge` (EME) out of the box. For native FairPlay, extract `libCoreFP.so`, `libFPDIFor3P.so`, `libCoreADI.so`, `libCoreLSKD.so`, and `libstoreapi.so` from an `arm64-v8a` Android Apple Music APK to `/private/var/db/unixnu-corefp/lib/` on the tablet and reload `org.unixnu.corefp-helper`.
+
+### 4. Official Apple IPSW and Root Image (First Install)
+
+1. Download Apple's `UniversalMac_27.3_26C5035r_Restore.ipsw` (URL in `UniXNU/profiles/os/macos-27.3-26C5035r/profile.toml`).
+2. Partition per the [dual-system guide](https://unixnu.com/porting/dual-system-partition) (or dedicate `userdata`).
+3. Build `userdata-root.img` in `UniXNU`:
 
 ```sh
-UNIXNU_UNIQUE_CHIP_ID=<8 hex digits> scripts/package.sh --os 27 --uefi ../uefi-sheng
+./unixnu build userdata -D ../UniXNU-sheng --os macos-27 --ipsw /path/to/UniversalMac_27.3_26C5035r_Restore.ipsw --dry-run
+./unixnu build userdata -D ../UniXNU-sheng --os macos-27 --ipsw /path/to/UniversalMac_27.3_26C5035r_Restore.ipsw
 ```
 
-- The firmware inputs come from the official fastboot archive pinned in
-  `board.toml` `[firmware.image]`: the preflight downloads it with concurrent
-  HTTP ranges, keeps only the porting inputs, deletes the archive and
-  generates the `Binaries/sheng` modules the firmware volume builds from.
-  Extracted firmware lives in no repository.
-- `UNIXNU_UNIQUE_CHIP_ID` is the platform seed of the device, 8 hex digits.
-  It is baked into the images and stays out of every repository.
-- The kernelcache, trust caches and OS volumes come from the IPSW the OS
-  profile pins; the generated GPU headers come from the pinned sources the
-  kernel archives fetch.
-- Outputs land under `out/sheng/<profile>/<config>/` of the UniXNU checkout:
-  `boot/boot.img`, `payload/payload.img`, `kernel/kernel.macho` and
-  `package.manifest.json`.
-- `--check` stops after deps, preflight and patches; `--no-deps` skips
-  fetching on a machine whose sources are already pinned.
+### 5. Run CI
 
-See the [packaging script](https://unixnu.com/porting/packaging) page for the
-fixed steps, the board.toml keys and the verification the run performs.
+In your fork: **Actions -> `package` -> Run workflow**, pick the **Release tag/commit** (e.g. `v1.0.0`), set `os=macos`, `page_size=16k`, `ram` (`8gb`/`12gb`/`16gb`/`all`), `init_data=true`, and `data_size_gib` if needed. Download `images-macos-16k-*` (and optionally back up `installation-seed-macos-16k`).
 
+### 6. Flash (Match RAM SKU)
+
+```sh
+# First install: flash root image
+fastboot flash userdata out/sheng/macos-27.3-26C5035r/sheng_macos/userdata/userdata-root.img
+fastboot reboot bootloader
+
+# Pick boot-8gb.img / boot-12gb.img / boot-16gb.img matching your RAM SKU
+fastboot boot boot-8gb.img
+# Or flash active slot (boot_a / boot_b)
+fastboot flash boot_a boot-8gb.img
+```
+
+## Record and License
+
+See [porting.toml](porting.toml) for subsystem records. Licensed under [BSD-2-Clause-Patent](LICENSE).

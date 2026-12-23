@@ -37,8 +37,8 @@ for candidate in (image, reader):
         header = source.read(48)
     if len(header) < 48 or header[:8] != b'ANDROID!':
         sys.exit(f'{candidate}: require an Android boot image')
-    if struct.unpack_from('<I', header, 40)[0] != 0:
-        sys.exit(f'{candidate}: sheng unattended tests require boot header v0')
+    if struct.unpack_from('<I', header, 40)[0] != 4:
+        sys.exit(f'{candidate}: sheng unattended tests require boot header v4')
     if struct.unpack_from('<I', header, 16)[0] > maximum:
         sys.exit(f'{candidate}: encoded ramdisk exceeds the {maximum}-byte sheng limit')
 if sys.platform == 'darwin':
@@ -102,7 +102,7 @@ if os.environ.get('AUTORESET_SECONDS'):
     seconds = int(os.environ['AUTORESET_SECONDS'])
     if seconds < 60 or seconds + 120 > limit:
         sys.exit('AUTORESET_SECONDS must be at least 60 and leave 120 seconds within the host wait')
-    repack += ['--kernel-arg', f'autoreset={seconds}', '--kernel-arg', f'diag-export={seconds - 30}']
+    repack += ['--kernel-arg', f'autoreset={seconds}', '--kernel-arg', 'diag=1', '--kernel-arg', f'diag-export={seconds - 30}']
 if os.environ.get('ADDON'):
     addon = Path(os.environ['ADDON']).resolve()
     with addon.open('rb') as source:
