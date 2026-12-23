@@ -185,7 +185,7 @@ jobs:
 
           # Build dtc/fdtget/fdtput via Makefile (avoids meson -> python@3.15 source build)
           git clone --depth 1 --branch v1.7.2 https://github.com/dgibson/dtc.git /tmp/dtc
-          make -C /tmp/dtc -j4 NO_PYTHON=1 NO_YAML=1 PREFIX="$HOME/.local" install-bin
+          make -C /tmp/dtc -j4 NO_PYTHON=1 NO_YAML=1 WARNINGS="" EXTRA_CFLAGS="-Wno-error" PREFIX="$HOME/.local" install-bin
 
           LLVM_PREFIX=$(brew --prefix llvm@20)
           LLD_PREFIX=$(brew --prefix lld@20)
